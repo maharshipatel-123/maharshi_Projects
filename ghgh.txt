@@ -1,0 +1,370 @@
+import {
+  Button,
+  FlatList,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import React, { useCallback, useMemo, useState } from "react";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+
+interface itemsInterface {
+  id: string;
+  note: string;
+  amount: string;
+  typeSource: string;
+  category: string;
+}
+
+const App = () => {
+  const [note, setNote] = useState("");
+  const [amount, setAmount] = useState("");
+  const [typeSource, setTypeSource] = useState("");
+  const [category, setCategory] = useState("");
+  const [items, setItems] = useState<itemsInterface[]>([]);
+  const [update, setUpdate] = useState<string | null>(null);
+  const [selectedOption, setSelectedOption] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [sortByAmount, setSortByAmount] = useState(false);
+  const [showLast5, setShowLast5] = useState(false);
+
+  const handleAddItem = useCallback(() => {
+    if (update) {
+      setItems((prev) =>
+        prev.map((item) =>
+          item.id === update
+            ? { ...item, note, amount, typeSource, category }
+            : item
+        )
+      );
+      setUpdate(null);
+    } else {
+      setItems((prevItems) => [
+        ...prevItems,
+        { id: Date.now().toString(), note, amount, typeSource, category },
+      ]);
+    }
+
+    setNote("");
+    setAmount("");
+    setTypeSource("");
+    setCategory("");
+  }, [note, amount, typeSource, category, update]);
+
+  const total_balance = useMemo(() => {
+    return items.reduce((sum, item) => sum + Number(item.amount), 0);
+  }, [items]);
+
+  const deleteOnTap = useCallback(
+    (id: string) => {
+      setItems((prev) => prev.filter((list) => list.id !== id));
+      if (update === id) {
+        setUpdate(null);
+      }
+    },
+    [update]
+  );
+
+  const editOnTap = useCallback((item: itemsInterface) => {
+    setNote(item.note);
+    setAmount(item.amount);
+    setTypeSource(item.typeSource);
+    setCategory(item.category);
+    setUpdate(item.id);
+  }, []);
+
+  const filterItems = useCallback(() => {
+    let filtered = items;
+
+    if (selectedOption) {
+      filtered = filtered.filter(
+        (s) => s.category.toLowerCase() === selectedOption.toLowerCase()
+      );
+    }
+
+    if (search.trim() !== "") {
+      const q = search.toLowerCase();
+      filtered = filtered.filter(
+        (item) =>
+          item.note.toLowerCase().includes(q) ||
+          item.category.toLowerCase().includes(q)
+      );
+    }
+
+    filtered = filtered.sort((a, b) =>
+      sortByAmount
+        ? Number(b.amount) - Number(a.amount)
+        : Number(a.amount) - Number(b.amount)
+    );
+
+    if (showLast5) {
+      filtered = filtered.slice(0, 5);
+    }
+    return filtered;
+  }, [items, search, selectedOption, showLast5, sortByAmount]);
+
+  return (
+    <SafeAreaProvider>
+      <SafeAreaView style={{ flex: 1, backgroundColor: "#f8f9fa" }}>
+        <ScrollView contentContainerStyle={{ paddingBottom: 80 }}>
+          {/* Total Balance */}
+          <View style={styles.calculation}>
+            <Text style={styles.txtcalculation}>💰 Total Balance</Text>
+            <Text style={styles.balanceText}>₹ {total_balance}</Text>
+          </View>
+
+          {/* Inputs */}
+          <View style={styles.inputContainer}>
+            <TextInput
+              style={styles.TxtInputInBox}
+              placeholder="Enter your note"
+              value={note}
+              onChangeText={setNote}
+            />
+            <TextInput
+              style={styles.TxtInputInBox}
+              placeholder="₹ Enter your amount"
+              value={amount}
+              onChangeText={setAmount}
+              keyboardType="numeric"
+            />
+            <TextInput
+              style={styles.TxtInputInBox}
+              placeholder="income / expense"
+              value={typeSource}
+              onChangeText={setTypeSource}
+            />
+            <TextInput
+              style={styles.TxtInputInBox}
+              placeholder="Food, Travel, Shopping, Others"
+              value={category}
+              onChangeText={setCategory}
+            />
+          </View>
+
+          <TouchableOpacity style={styles.addBtn} onPress={handleAddItem}>
+            <Text style={styles.addBtnText}>
+              {update ? "Update Item ✍" : "Add Item ➕"}
+            </Text>
+          </TouchableOpacity>
+
+          {/* Filters */}
+          <View style={styles.btnRow}>
+            {["All", "Food", "Travel", "Shopping", "Others"].map((cat) => (
+              <TouchableOpacity
+                key={cat}
+                style={[
+                  styles.filterBtn,
+                  selectedOption === cat && styles.activeFilter,
+                ]}
+                onPress={() => setSelectedOption(cat === "All" ? null : cat)}
+              >
+                <Text
+                  style={[
+                    styles.filterText,
+                    selectedOption === cat && styles.activeFilterText,
+                  ]}
+                >
+                  {cat}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          <View style={styles.btnRow}>
+            <TouchableOpacity
+              style={styles.actionBtn}
+              onPress={() => setSortByAmount((prev) => !prev)}
+            >
+              <Text style={styles.actionText}>Sort by Amount</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.actionBtn}
+              onPress={() => setShowLast5((prev) => !prev)}
+            >
+              <Text style={styles.actionText}>Last 5 Entries</Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Search */}
+          <View style={styles.inputContainer}>
+            <TextInput
+              style={styles.TxtInputInBox}
+              placeholder="🔍 Search here..."
+              value={search}
+              onChangeText={setSearch}
+            />
+          </View>
+
+          {/* List */}
+          <FlatList
+            data={filterItems()}
+            scrollEnabled={false}
+            keyExtractor={(item) => item.id}
+            renderItem={({ item }) => (
+              <TouchableOpacity onLongPress={() => deleteOnTap(item.id)}>
+                <View
+                  style={[
+                    styles.allCard,
+                    item.typeSource.toLowerCase() === "income"
+                      ? styles.incomeCard
+                      : styles.expenseCard,
+                  ]}
+                >
+                  <Text style={styles.cardTitle}>{item.note}</Text>
+                  <Text style={styles.cardAmount}>₹ {item.amount}</Text>
+                  <Text style={styles.cardDetail}>
+                    {item.typeSource} • {item.category}
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.editBtn}
+                    onPress={() => editOnTap(item)}
+                  >
+                    <Text style={styles.editText}>✍ Edit</Text>
+                  </TouchableOpacity>
+                </View>
+              </TouchableOpacity>
+            )}
+          />
+        </ScrollView>
+      </SafeAreaView>
+    </SafeAreaProvider>
+  );
+};
+
+export default App;
+
+const styles = StyleSheet.create({
+  calculation: {
+    padding: 16,
+    backgroundColor: "#6c5ce7",
+    alignItems: "center",
+    margin: 12,
+    borderRadius: 12,
+    shadowColor: "#000",
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 5,
+  },
+  txtcalculation: {
+    color: "#fff",
+    fontSize: 16,
+    fontWeight: "600",
+  },
+  balanceText: {
+    color: "#fff",
+    fontSize: 22,
+    fontWeight: "bold",
+    marginTop: 4,
+  },
+  inputContainer: {
+    marginHorizontal: 16,
+    marginBottom: 12,
+  },
+  TxtInputInBox: {
+    borderWidth: 1,
+    borderColor: "#ddd",
+    borderRadius: 8,
+    marginVertical: 6,
+    height: 40,
+    paddingHorizontal: 10,
+    backgroundColor: "#fff",
+  },
+  addBtn: {
+    backgroundColor: "#00b894",
+    marginHorizontal: 16,
+    padding: 12,
+    borderRadius: 8,
+    alignItems: "center",
+    marginBottom: 12,
+  },
+  addBtnText: {
+    color: "#fff",
+    fontSize: 16,
+    fontWeight: "600",
+  },
+  btnRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-evenly",
+    marginVertical: 6,
+  },
+  filterBtn: {
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    backgroundColor: "#dfe6e9",
+    borderRadius: 20,
+    margin: 4,
+  },
+  activeFilter: {
+    backgroundColor: "#0984e3",
+  },
+  filterText: {
+    fontSize: 14,
+    color: "#2d3436",
+  },
+  activeFilterText: {
+    color: "#fff",
+    fontWeight: "600",
+  },
+  actionBtn: {
+    backgroundColor: "#fab1a0",
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 20,
+    margin: 4,
+  },
+  actionText: {
+    fontSize: 14,
+    color: "#2d3436",
+    fontWeight: "600",
+  },
+  allCard: {
+    padding: 12,
+    marginHorizontal: 16,
+    marginVertical: 6,
+    borderRadius: 10,
+    shadowColor: "#000",
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  incomeCard: {
+    backgroundColor: "#dfe6e9",
+    borderLeftWidth: 5,
+    borderLeftColor: "#00b894",
+  },
+  expenseCard: {
+    backgroundColor: "#ffeaa7",
+    borderLeftWidth: 5,
+    borderLeftColor: "#d63031",
+  },
+  cardTitle: {
+    fontSize: 16,
+    fontWeight: "600",
+    color: "#2d3436",
+  },
+  cardAmount: {
+    fontSize: 18,
+    fontWeight: "bold",
+    marginVertical: 4,
+  },
+  cardDetail: {
+    fontSize: 14,
+    color: "#636e72",
+  },
+  editBtn: {
+    marginTop: 8,
+    paddingVertical: 6,
+    alignItems: "center",
+    backgroundColor: "#74b9ff",
+    borderRadius: 6,
+  },
+  editText: {
+    color: "#fff",
+    fontWeight: "600",
+  },
+});
